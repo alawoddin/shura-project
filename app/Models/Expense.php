@@ -27,4 +27,9 @@ class Expense extends Model
     {
         return $this->belongsTo(Category::class, 'source_account_id');
     }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
 }

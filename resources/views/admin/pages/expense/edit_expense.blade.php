@@ -24,9 +24,22 @@
                                 <select name="category_id" class="form-control">
                                     @foreach ($categories as $category)
                                         <option value="{{ $category->id }}"
+                                            data-salary="{{ str_contains(strtolower($category->name), 'salary') ? '1' : '0' }}"
                                             {{ $editdata->category_id == $category->id ? 'selected' : '' }}>
                                             {{ $category->name }}
                                         </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div class="col-md-6" id="salary-user-field" style="display:none">
+                                <label for="salary-user">Key Person</label>
+                                <select name="user_id" id="salary-user" class="form-control">
+                                    <option value="">Select Key Person</option>
+                                    @foreach ($keyPeople as $keyPerson)
+                                        @if ($keyPerson->user)
+                                            <option value="{{ $keyPerson->user->id }}" {{ $editdata->user_id == $keyPerson->user->id ? 'selected' : '' }}>{{ $keyPerson->user->name }}</option>
+                                        @endif
                                     @endforeach
                                 </select>
                             </div>
@@ -89,6 +102,17 @@
 
     <script type="text/javascript">
         $(document).ready(function() {
+            const updateSalaryFields = () => {
+                const salary = $('select[name="category_id"] option:selected').data('salary') == 1;
+                $('#salary-user-field').toggle(salary);
+                $('#salary-user').prop('required', salary);
+                if (!salary) $('#salary-user').val('');
+            };
+            $('select[name="category_id"]').on('change', updateSalaryFields);
+            $('#salary-user').on('change', function() {
+                if ($(this).val()) $('input[name="expense_name"]').val($(this).find('option:selected').text());
+            });
+            updateSalaryFields();
             $('#myForm').validate({
                 rules: {
                     category_id: {

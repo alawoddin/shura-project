@@ -6,6 +6,8 @@ use App\Exceptions\InsufficientBalanceException;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Expense;
+use App\Models\KeyPerson;
+use App\Models\User;
 use App\Services\FinancialService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,12 +33,13 @@ class ExpenseController extends Controller
     {
         $categories = Category::expenseAccounts()->get();
         $sourceAccounts = Category::cashAccounts()->get();
+        $keyPeople = KeyPerson::with('user')->get();
 
         if ($categories->isEmpty()) {
             $categories = Category::all();
         }
 
-        return view('admin.pages.expense.add_expense', compact('categories', 'sourceAccounts'));
+        return view('admin.pages.expense.add_expense', compact('categories', 'sourceAccounts', 'keyPeople'));
     }
 
     public function StoreExpense(Request $request)
@@ -48,10 +51,17 @@ class ExpenseController extends Controller
             'amount' => 'required|numeric|min:0.01',
             'date' => 'required|date',
             'description' => 'nullable|string',
+            'user_id' => 'nullable|exists:users,id',
         ]);
 
+        $category = Category::findOrFail($request->category_id);
+        $salaryPayment = str_contains(strtolower($category->name), 'salary');
+        if ($salaryPayment) {
+            $request->validate(['user_id' => 'required|exists:key_personnel,user_id']);
+        }
+
         try {
-            DB::transaction(function () use ($request) {
+            DB::transaction(function () use ($request, $salaryPayment) {
                 $this->financialService->decreaseAccountBalance(
                     (int) $request->source_account_id,
                     (float) $request->amount
@@ -60,7 +70,8 @@ class ExpenseController extends Controller
                 Expense::create([
                     'category_id' => $request->category_id,
                     'source_account_id' => $request->source_account_id,
-                    'expense_name' => $request->expense_name,
+                    'expense_name' => $salaryPayment ? User::findOrFail($request->user_id)->name : $request->expense_name,
+                    'user_id' => $salaryPayment ? $request->user_id : null,
                     'amount' => $request->amount,
                     'date' => $request->date,
                     'description' => $request->description,
@@ -86,12 +97,13 @@ class ExpenseController extends Controller
         $editdata = Expense::findOrFail($id);
         $categories = Category::expenseAccounts()->get();
         $sourceAccounts = Category::cashAccounts()->get();
+        $keyPeople = KeyPerson::with('user')->get();
 
         if ($categories->isEmpty()) {
             $categories = Category::all();
         }
 
-        return view('admin.pages.expense.edit_expense', compact('editdata', 'categories', 'sourceAccounts'));
+        return view('admin.pages.expense.edit_expense', compact('editdata', 'categories', 'sourceAccounts', 'keyPeople'));
     }
 
     public function UpdateExpense(Request $request)
@@ -104,10 +116,17 @@ class ExpenseController extends Controller
             'amount' => 'required|numeric|min:0.01',
             'date' => 'required|date',
             'description' => 'nullable|string',
+            'user_id' => 'nullable|exists:users,id',
         ]);
 
+        $category = Category::findOrFail($request->category_id);
+        $salaryPayment = str_contains(strtolower($category->name), 'salary');
+        if ($salaryPayment) {
+            $request->validate(['user_id' => 'required|exists:key_personnel,user_id']);
+        }
+
         try {
-            DB::transaction(function () use ($request) {
+            DB::transaction(function () use ($request, $salaryPayment) {
                 $expense = Expense::findOrFail($request->id);
                 $oldAmount = (float) $expense->amount;
                 $oldSourceAccountId = $expense->source_account_id;
@@ -129,7 +148,8 @@ class ExpenseController extends Controller
                 $expense->update([
                     'category_id' => $request->category_id,
                     'source_account_id' => $request->source_account_id,
-                    'expense_name' => $request->expense_name,
+                    'expense_name' => $salaryPayment ? User::findOrFail($request->user_id)->name : $request->expense_name,
+                    'user_id' => $salaryPayment ? $request->user_id : null,
                     'amount' => $request->amount,
                     'date' => $request->date,
                     'description' => $request->description,
