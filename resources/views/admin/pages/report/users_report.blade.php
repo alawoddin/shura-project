@@ -14,7 +14,25 @@
             <div class="card shadow-sm">
                 <div class="card-body">
                     <form method="GET" action="{{ route('users.report') }}" class="row g-2 align-items-end" id="usersReportForm">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label">Ethnic Branch</label>
+                            <select name="ethnic_branch_id" id="reportEthnicBranch" class="form-control">
+                                <option value="">All branches</option>
+                                @foreach ($ethnicBranches as $branch)
+                                    <option value="{{ $branch->id }}" @selected($selectedBranchId == $branch->id)>{{ $branch->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Representative</label>
+                            <select name="representative_id" class="form-control">
+                                <option value="">All representatives</option>
+                                @foreach ($representatives as $representative)
+                                    <option value="{{ $representative->id }}" @selected($selectedRepresentativeId == $representative->id)>{{ $representative->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label">عضو</label>
                             <select name="user_id" class="form-control">
                                 <option value="">انتخاب عضو</option>
@@ -60,9 +78,36 @@
                 </div>
             </div>
 
-            @if (! $member)
-                <div class="alert alert-info">برای دیدن گزارش، یک عضو را از لیست بالا انتخاب کنید.</div>
-            @else
+            @if (! $member && $groupReport->isNotEmpty())
+                <div class="card shadow-sm">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Users in selection · Monthly {{ $monthReportInput }} and yearly {{ $yearReportInput }} reports</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered text-center align-middle mb-0">
+                                <thead>
+                                    <tr><th rowspan="2">User</th><th colspan="4">Monthly · {{ $monthReportInput }}</th><th colspan="4">Yearly · {{ $yearReportInput }}</th></tr>
+                                    <tr><th>Loans</th><th>Loan payments</th><th>Fees</th><th>Aid</th><th>Loans</th><th>Loan payments</th><th>Fees</th><th>Aid</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($groupReport as $reportedMember)
+                                        <tr>
+                                            <td class="text-start"><a href="{{ route('users.report', array_merge(request()->query(), ['user_id' => $reportedMember->id])) }}">{{ $reportedMember->name }}{{ $reportedMember->father_name ? ' — ' . $reportedMember->father_name : '' }}</a></td>
+                                            @foreach (['loans', 'loan_payments', 'fees', 'aid'] as $metric)<td>{{ number_format($reportedMember->monthly[$metric], 2) }}</td>@endforeach
+                                            @foreach (['loans', 'loan_payments', 'fees', 'aid'] as $metric)<td>{{ number_format($reportedMember->yearly[$metric], 2) }}</td>@endforeach
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            @elseif (! $member && ($selectedBranchId || $selectedRepresentativeId))
+                <div class="alert alert-info">No users match the selected branch or representative.</div>
+            @endif
+
+            @if ($member)
                 {{-- Member info --}}
                 <div class="card shadow-sm">
                     <div class="card-body d-flex flex-wrap justify-content-between gap-3">
@@ -88,6 +133,21 @@
                     @if ($blockReason)
                         <div class="card-footer text-danger small">{{ $blockReason }}</div>
                     @endif
+                </div>
+
+                <div class="card shadow-sm">
+                    <div class="card-header"><h5 class="card-title mb-0">Monthly and yearly report · {{ $member->name }}</h5></div>
+                    <div class="card-body table-responsive">
+                        <table class="table table-sm table-bordered text-center mb-0">
+                            <thead><tr><th></th><th>Monthly · {{ $monthReportInput }}</th><th>Yearly · {{ $yearReportInput }}</th></tr></thead>
+                            <tbody>
+                                <tr><th>Loans</th><td>{{ number_format($individualReports['monthly']['loans'], 2) }}</td><td>{{ number_format($individualReports['yearly']['loans'], 2) }}</td></tr>
+                                <tr><th>Loan payments</th><td>{{ number_format($individualReports['monthly']['loan_payments'], 2) }}</td><td>{{ number_format($individualReports['yearly']['loan_payments'], 2) }}</td></tr>
+                                <tr><th>Fees</th><td>{{ number_format($individualReports['monthly']['fees'], 2) }}</td><td>{{ number_format($individualReports['yearly']['fees'], 2) }}</td></tr>
+                                <tr><th>Aid</th><td>{{ number_format($individualReports['monthly']['aid'], 2) }}</td><td>{{ number_format($individualReports['yearly']['aid'], 2) }}</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 {{-- Totals for the chosen period --}}
@@ -323,6 +383,8 @@
                         </div>
                     </div>
                 </div>
+            @elseif (! ($selectedBranchId || $selectedRepresentativeId))
+                <div class="alert alert-info">برای دیدن گزارش، یک عضو را از لیست بالا انتخاب کنید.</div>
             @endif
 
         </div>
@@ -331,6 +393,10 @@
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const period = document.getElementById('reportPeriod');
+            document.getElementById('reportEthnicBranch').addEventListener('change', function () {
+                document.querySelector('#usersReportForm select[name="representative_id"]').value = '';
+                document.querySelector('#usersReportForm select[name="user_id"]').value = '';
+            });
 
             // Show only the date field that belongs to the chosen period; hidden fields are not sent.
             function sync() {

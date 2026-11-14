@@ -8,7 +8,9 @@ use App\Models\Aids;
 use App\Models\Credit;
 use App\Models\CreditPayment;
 use App\Models\Expense;
+use App\Models\EthnicBranch;
 use App\Models\Income;
+use App\Models\Representative;
 use App\Models\ReceivePayment;
 use App\Models\User;
 use App\Services\FinancialService;
@@ -136,7 +138,24 @@ class ReportController extends Controller
      */
     public function UsersReport(Request $request)
     {
-        $members = User::where('role', 'user')->orderBy('name')->get(['id', 'name', 'father_name', 'status']);
+        $request->validate([
+            'ethnic_branch_id' => 'nullable|integer|exists:ethnic_branches,id',
+            'representative_id' => 'nullable|integer|exists:representatives,id',
+            'user_id' => 'nullable|integer|exists:users,id',
+            'month' => 'nullable|date_format:Y-m',
+            'year' => 'nullable|integer|min:2020|max:' . now()->year,
+        ]);
+
+        $ethnicBranches = EthnicBranch::orderBy('name')->get();
+        $selectedBranchId = $request->integer('ethnic_branch_id') ?: null;
+        $selectedRepresentativeId = $request->integer('representative_id') ?: null;
+        $representatives = Representative::query()
+            ->when($selectedBranchId, fn ($query) => $query->where('ethnic_branch_id', $selectedBranchId))
+            ->orderBy('name')->get();
+        $memberQuery = User::where('role', 'user')
+            ->when($selectedBranchId, fn ($query) => $query->where('ethnic_branch_id', $selectedBranchId))
+            ->when($selectedRepresentativeId, fn ($query) => $query->where('representative_id', $selectedRepresentativeId));
+        $members = (clone $memberQuery)->orderBy('name')->get(['id', 'name', 'father_name', 'status']);
         $selectedId = $request->integer('user_id') ?: null;
 
         $period = in_array($request->input('period'), ['all', 'day', 'month', 'year'], true)
@@ -147,8 +166,58 @@ class ReportController extends Controller
         $yearInput = (int) $request->input('year', now()->year);
 
         if (! $selectedId) {
+            $groupReport = collect();
+            if ($selectedBranchId || $selectedRepresentativeId) {
+                $monthStart = \Carbon\Carbon::createFromFormat('Y-m-d', $monthInput . '-01')->startOfMonth();
+                $yearStart = \Carbon\Carbon::create($yearInput, 1, 1)->startOfYear();
+                $monthEnd = $monthStart->copy()->endOfMonth();
+                $yearEnd = $yearStart->copy()->endOfYear();
+                $memberIds = $members->pluck('id');
+                $totalsFor = function ($model, string $dateColumn, $from, $to) use ($memberIds) {
+                    return $model::query()->whereIn('user_id', $memberIds)
+                        ->whereBetween($dateColumn, [$from, $to])
+                        ->selectRaw('user_id, SUM(amount) as total')->groupBy('user_id')
+                        ->pluck('total', 'user_id');
+                };
+                $reportForPeriod = function ($from, $to) use ($totalsFor, $memberIds) {
+                    $loans = $totalsFor(Credit::class, 'date', $from->toDateString(), $to->toDateString());
+                    $loanPayments = $totalsFor(CreditPayment::class, 'paid_at', $from->copy()->startOfDay(), $to->copy()->endOfDay());
+                    $aids = $totalsFor(Aids::class, 'date', $from->toDateString(), $to->toDateString());
+                    $fees = ReceivePayment::whereIn('user_id', $memberIds)->whereNull('credit_id')
+                        ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
+                        ->selectRaw("user_id, SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE -amount END) as total")
+                        ->groupBy('user_id')->pluck('total', 'user_id');
+
+                    return compact('loans', 'loanPayments', 'aids', 'fees');
+                };
+                $monthly = $reportForPeriod($monthStart, $monthEnd);
+                $yearly = $reportForPeriod($yearStart, $yearEnd);
+                $groupReport = $members->map(function ($member) use ($monthly, $yearly) {
+                    $member->monthly = [
+                        'loans' => (float) ($monthly['loans'][$member->id] ?? 0),
+                        'loan_payments' => (float) ($monthly['loanPayments'][$member->id] ?? 0),
+                        'fees' => (float) ($monthly['fees'][$member->id] ?? 0),
+                        'aid' => (float) ($monthly['aids'][$member->id] ?? 0),
+                    ];
+                    $member->yearly = [
+                        'loans' => (float) ($yearly['loans'][$member->id] ?? 0),
+                        'loan_payments' => (float) ($yearly['loanPayments'][$member->id] ?? 0),
+                        'fees' => (float) ($yearly['fees'][$member->id] ?? 0),
+                        'aid' => (float) ($yearly['aids'][$member->id] ?? 0),
+                    ];
+                    return $member;
+                });
+            }
+
             return view('admin.pages.report.users_report', [
                 'members' => $members,
+                'ethnicBranches' => $ethnicBranches,
+                'representatives' => $representatives,
+                'selectedBranchId' => $selectedBranchId,
+                'selectedRepresentativeId' => $selectedRepresentativeId,
+                'groupReport' => $groupReport,
+                'monthReportInput' => $monthInput,
+                'yearReportInput' => $yearInput,
                 'member' => null,
                 'period' => $period,
                 'dayInput' => $dayInput,
@@ -157,7 +226,25 @@ class ReportController extends Controller
             ]);
         }
 
-        $member = User::where('role', 'user')->findOrFail($selectedId);
+        $member = (clone $memberQuery)->whereKey($selectedId)->firstOrFail();
+
+        $quickReport = function ($from, $to) use ($member) {
+            $dateFrom = $from->toDateString();
+            $dateTo = $to->toDateString();
+            return [
+                'loans' => (float) Credit::where('user_id', $member->id)->whereBetween('date', [$dateFrom, $dateTo])->sum('amount'),
+                'loan_payments' => (float) CreditPayment::where('user_id', $member->id)->whereBetween('paid_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])->sum('amount'),
+                'fees' => (float) ReceivePayment::where('user_id', $member->id)->whereNull('credit_id')->whereBetween('date', [$dateFrom, $dateTo])
+                    ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE -amount END), 0) as total")->value('total'),
+                'aid' => (float) Aids::where('user_id', $member->id)->whereBetween('date', [$dateFrom, $dateTo])->sum('amount'),
+            ];
+        };
+        $monthStart = \Carbon\Carbon::createFromFormat('Y-m-d', $monthInput . '-01')->startOfMonth();
+        $yearStart = \Carbon\Carbon::create($yearInput, 1, 1)->startOfYear();
+        $individualReports = [
+            'monthly' => $quickReport($monthStart, $monthStart->copy()->endOfMonth()),
+            'yearly' => $quickReport($yearStart, $yearStart->copy()->endOfYear()),
+        ];
 
         // ── The chosen period ────────────────────────────────────────────────
         [$from, $to, $periodLabel] = $this->userReportPeriod($period, $dayInput, $monthInput, $yearInput);
@@ -243,6 +330,13 @@ class ReportController extends Controller
 
         return view('admin.pages.report.users_report', compact(
             'members',
+            'ethnicBranches',
+            'representatives',
+            'selectedBranchId',
+            'selectedRepresentativeId',
+            'individualReports',
+            'monthReportInput',
+            'yearReportInput',
             'member',
             'period',
             'dayInput',
