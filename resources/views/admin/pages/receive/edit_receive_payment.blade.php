@@ -38,6 +38,9 @@
                             @foreach ($users as $user)
                                 <option value="{{ $user->id }}"
                                     data-monthly-fee="{{ $user->monthly_fee }}"
+                                    data-lastname="{{ $user->lastname }}"
+                                    data-father-name="{{ $user->father_name }}"
+                                    data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}"
                                     {{ old('user_id', $editData->user_id) == $user->id ? 'selected' : '' }}>
                                     {{ $user->name }}
                                 </option>
@@ -93,7 +96,8 @@
                         <button class="btn btn-primary">اپدیت</button>
                     </div>
 
-                </form>
+                    </form>
+                    @include('admin.pages.partials.selected_user_info')
 
             </div>
 

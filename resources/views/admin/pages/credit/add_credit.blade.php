@@ -71,7 +71,7 @@
                             </option>
 
                             @foreach ($users as $user)
-                                <option value="{{ $user->id }}">
+                                <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}">
 
                                     {{ $user->name }}
 
@@ -144,7 +144,8 @@
 
                     </div>
 
-                </form>
+                        </form>
+                        @include('admin.pages.partials.selected_user_info')
 
             </div>
 

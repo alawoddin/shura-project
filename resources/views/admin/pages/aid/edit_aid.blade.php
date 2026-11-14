@@ -25,7 +25,7 @@
                                     <option value="">انتخاب کاربر</option>
 
                                     @foreach ($users as $user)
-                                        <option value="{{ $user->id }}" {{ $editdata->user_id == $user->id ? 'selected' : '' }}>
+                                        <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}" {{ $editdata->user_id == $user->id ? 'selected' : '' }}>
                                             {{ $user->name }}
                                             @if($user->status === 'suspended')
                                                 — تعلیق (قرض)
@@ -73,6 +73,7 @@
                                     <button class="btn btn-primary" type="submit">ذخیره</button>
                                 </div>
                         </form>
+                        @include('admin.pages.partials.selected_user_info')
                     </div> <!-- end card-body -->
                 </div> <!-- end card-->
             </div> <!-- end col -->
