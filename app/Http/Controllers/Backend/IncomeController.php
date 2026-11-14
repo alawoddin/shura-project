@@ -37,7 +37,7 @@ class IncomeController extends Controller
         $categories = Category::incomeSources()->get()
             ->reject(fn (Category $category) => $category->isMemberFeeAccount())
             ->values();
-        $users = User::all();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
 
         return view('admin.pages.income.add_income', compact('categories', 'users'));
     }
@@ -55,7 +55,7 @@ class IncomeController extends Controller
                     }
                 },
             ],
-            'creditor_name' => 'required|string',
+            'creditor_name' => ['required', 'string', Rule::in(User::activeForTransactions()->pluck('name')->all())],
             'amount' => 'required|numeric|min:0.01',
             'date' => 'required|date',
             'note' => 'nullable|string',
@@ -101,9 +101,10 @@ class IncomeController extends Controller
         if (! $categories->contains('id', $editdata->category_id) && ($current = Category::find($editdata->category_id))) {
             $categories->push($current);
         }
-        $users = User::all();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
+        $currentCreditor = User::where('name', $editdata->creditor_name)->where('status', '!=', 'active')->first();
 
-        return view('admin.pages.income.edit_income', compact('editdata', 'categories', 'users'));
+        return view('admin.pages.income.edit_income', compact('editdata', 'categories', 'users', 'currentCreditor'));
     }
 
     public function UpdateIncome(Request $request)
@@ -123,7 +124,10 @@ class IncomeController extends Controller
                     }
                 },
             ],
-            'creditor_name' => 'required|string',
+            'creditor_name' => [
+                'required', 'string',
+                Rule::in(User::activeForTransactions()->pluck('name')->push(Income::whereKey($income_id)->value('creditor_name'))->unique()->all()),
+            ],
             'amount' => 'required|numeric|min:0.01',
             'date' => 'required|date',
         ]);

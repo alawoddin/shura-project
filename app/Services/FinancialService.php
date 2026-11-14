@@ -627,11 +627,27 @@ class FinancialService
             ->groupBy('month_of')
             ->pluck('paid', 'month_of');
 
+        $suspendedMonths = [];
+        foreach ($user->suspensions()->get(['suspended_at', 'reactivated_at']) as $suspension) {
+            $suspensionStart = $suspension->suspended_at->copy()->startOfMonth();
+            $suspensionEnd = $suspension->reactivated_at
+                ? $suspension->reactivated_at->copy()->startOfMonth()->subMonth()
+                : now()->startOfMonth();
+
+            for ($month = $suspensionStart->copy(); $month->lte($suspensionEnd); $month->addMonth()) {
+                $suspendedMonths[$month->format('Y-m')] = true;
+            }
+        }
+
         $months = [];
         $remainingAmount = 0.0;
 
         for ($date = $start->copy(); $date->lte($end); $date->addMonth()) {
             $key = $date->format('Y-m');
+            if (isset($suspendedMonths[$key])) {
+                continue;
+            }
+
             $paid = (float) ($payments[$key] ?? 0);
             $remaining = max(0, $monthlyFee - $paid);
 

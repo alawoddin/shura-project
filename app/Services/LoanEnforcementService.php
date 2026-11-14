@@ -179,12 +179,14 @@ class LoanEnforcementService
         $shouldSuspend = $this->userHasOverdueLoan($user);
 
         if ($shouldSuspend && $user->status !== 'suspended') {
+            $user->suspensionReason = 'loan_overdue';
             $user->update(['status' => 'suspended']);
 
             return;
         }
 
-        if (! $shouldSuspend && $user->status === 'suspended') {
+        if (! $shouldSuspend && $user->status === 'suspended'
+            && $user->suspensions()->whereNull('reactivated_at')->where('reason', 'loan_overdue')->exists()) {
             $user->update(['status' => 'active']);
         }
     }
@@ -206,7 +208,11 @@ class LoanEnforcementService
             ->whereDoesntHave('credits', function ($query) {
                 $query->where('status', 'active')->where('remaining_amount', '>', 0);
             })
-            ->update(['status' => 'active']);
+            ->whereHas('suspensions', function ($query) {
+                $query->whereNull('reactivated_at')->where('reason', 'loan_overdue');
+            })
+            ->get()
+            ->each(fn (User $user) => $user->update(['status' => 'active']));
     }
 
     public function getSuspendedLoanUsers()

@@ -18,6 +18,9 @@
                             @csrf
 
                             <input type="hidden" name="id" id="id" value="{{ $editdata->id }}">
+                            @if ($currentUser && $currentUser->status !== 'active')
+                                <input type="hidden" name="user_id" value="{{ $currentUser->id }}">
+                            @endif
                                     <div class="col-md-6">
                                 <label class="form-label">اسم</label>
 
@@ -25,8 +28,8 @@
                                     <option value="">انتخاب کاربر</option>
 
                                     @foreach ($users as $user)
-                                        <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}" {{ $editdata->user_id == $user->id ? 'selected' : '' }}>
-                                            {{ $user->name }}
+                                        <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}" @disabled($user->status === 'suspended') {{ $editdata->user_id == $user->id ? 'selected' : '' }}>
+                                            {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                             @if($user->status === 'suspended')
                                                 — تعلیق (قرض)
                                             @endif

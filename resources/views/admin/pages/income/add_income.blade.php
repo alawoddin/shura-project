@@ -45,8 +45,8 @@
 
                                 <select name="creditor_name" class="form-control">
                                     @foreach ($users as $user)
-                                        <option value="{{ $user->name }}">
-                                            {{ $user->name }}
+                                        <option value="{{ $user->name }}" @disabled($user->status === 'suspended')>
+                                            {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                         </option>
                                     @endforeach
                                 </select>

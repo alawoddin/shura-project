@@ -28,6 +28,9 @@
                         @csrf
 
                         <input type="hidden" name="id" value="{{ $editdata->id }}">
+                        @if ($currentUser && $currentUser->status !== 'active')
+                            <input type="hidden" name="member_id" value="{{ $currentUser->id }}">
+                        @endif
 
                         <div class="col-md-6">
                             <label class="form-label">عضو</label>
@@ -36,8 +39,9 @@
 
                                 @foreach ($users as $user)
                                     <option value="{{ $user->id }}"
+                                        @disabled($user->status === 'suspended')
                                         {{ $editdata->member_id == $user->id ? 'selected' : '' }}>
-                                        {{ $user->name }}
+                                        {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                     </option>
                                 @endforeach
 

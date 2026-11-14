@@ -11,6 +11,7 @@ use App\Services\FinancialService;
 use App\Services\LoanEnforcementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AidController extends Controller
 {
@@ -28,18 +29,16 @@ class AidController extends Controller
             ->groupBy('source_account_id')
             ->pluck('total', 'source_account_id');
 
-        [, $blockedUsers] = $this->loanEnforcement->partitionByDebt(
-            User::where('role', 'user')->orderBy('name')->get()
-        );
+        $selectableUsers = User::selectableForTransactions()->orderBy('name')->get();
+        [, $blockedUsers] = $this->loanEnforcement->partitionByDebt($selectableUsers);
 
         return view('admin.pages.aid.all_aids', compact('alldata', 'aidAccounts', 'aidTotals', 'blockedUsers'));
     }
 
     public function AddAid()
     {
-        [$users, $blockedUsers] = $this->loanEnforcement->partitionByDebt(
-            User::where('role', 'user')->orderBy('name')->get()
-        );
+        $users = User::selectableForTransactions()->orderBy('name')->get();
+        [, $blockedUsers] = $this->loanEnforcement->partitionByDebt($users);
         $sourceAccounts = Category::aidAccounts()->orderBy('name')->get();
 
         return view('admin.pages.aid.add_aid', compact('users', 'blockedUsers', 'sourceAccounts'));
@@ -68,7 +67,7 @@ class AidController extends Controller
     public function StoreAid(Request $request)
     {
         $request->validate([
-            'user_id' => 'required|exists:users,id',
+            'user_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'user')->where('status', 'active'))],
             'source_account_id' => $this->aidAccountRule(),
             'amount' => 'required|numeric|min:0.01',
             'date' => 'required|date',
@@ -120,13 +119,14 @@ class AidController extends Controller
     public function EditAid($id)
     {
         $editdata = Aids::findOrFail($id);
-        $users = User::where('role', 'user')->orderBy('name')->get();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
+        $currentUser = User::find($editdata->user_id);
         $sourceAccounts = Category::aidAccounts()
             ->orWhere('id', $editdata->source_account_id)
             ->orderBy('name')
             ->get();
 
-        return view('admin.pages.aid.edit_aid', compact('editdata', 'users', 'sourceAccounts'));
+        return view('admin.pages.aid.edit_aid', compact('editdata', 'users', 'sourceAccounts', 'currentUser'));
     }
 
     public function UpdateAid(Request $request)
@@ -142,11 +142,15 @@ class AidController extends Controller
             'description' => 'nullable|string',
         ]);
 
+        $existingAid = Aids::findOrFail($request->id);
         $user = User::findOrFail($request->user_id);
+        if ($user->status !== 'active' && (int) $user->id !== (int) $existingAid->user_id) {
+            abort(422, 'Only active users can be selected for a new transaction.');
+        }
         $this->loanEnforcement->syncUserLoanStatus((int) $user->id);
         $user->refresh();
 
-        if (! $this->loanEnforcement->canReceiveAid($user)) {
+        if ((int) $user->id !== (int) $existingAid->user_id && ! $this->loanEnforcement->canReceiveAid($user)) {
             return back()->withInput()->with([
                 'message' => $this->loanEnforcement->aidBlockReason($user),
                 'alert-type' => 'error',

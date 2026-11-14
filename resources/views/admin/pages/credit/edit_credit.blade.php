@@ -18,6 +18,9 @@
                             @csrf
 
                             <input type="hidden" name="id" value="{{ $credit->id }}">
+                            @if ($currentUser && $currentUser->status !== 'active')
+                                <input type="hidden" name="user_id" value="{{ $currentUser->id }}">
+                            @endif
 
 
                             <div class="col-md-6">
@@ -41,8 +44,8 @@
                                     <option value="">انتخاب کاربر</option>
 
                                     @foreach ($users as $user)
-                                        <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}" {{ $credit->user_id == $user->id ? 'selected' : '' }}>
-                                            {{ $user->name }}
+                                        <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}" @disabled($user->status === 'suspended') {{ $credit->user_id == $user->id ? 'selected' : '' }}>
+                                            {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                         </option>
                                     @endforeach
                                 </select>

@@ -33,13 +33,20 @@
                             <div class="col-md-6">
                                 <label class="form-label">اسم</label>
                                 <select name="creditor_name" class="form-control">
+                                    @if ($currentCreditor)
+                                        <option value="{{ $currentCreditor->name }}" selected disabled>{{ $currentCreditor->name }} ({{ ucfirst($currentCreditor->status) }})</option>
+                                    @endif
                                     @foreach ($users as $user)
                                         <option value="{{ $user->name }}"
+                                            @disabled($user->status === 'suspended')
                                             {{ $editdata->creditor_name == $user->name ? 'selected' : '' }}>
-                                            {{ $user->name }}
+                                            {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                         </option>
                                     @endforeach
                                 </select>
+                                @if ($currentCreditor)
+                                    <input type="hidden" name="creditor_name" value="{{ $currentCreditor->name }}">
+                                @endif
                             </div>
 
                             <div class="col-md-6">

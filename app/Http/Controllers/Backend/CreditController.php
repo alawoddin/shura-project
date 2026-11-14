@@ -12,6 +12,7 @@ use App\Services\FinancialService;
 use App\Services\LoanEnforcementService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 
 class CreditController extends Controller
@@ -34,18 +35,17 @@ class CreditController extends Controller
 
     public function AddCredit()
     {
-        [$users] = $this->loanEnforcement->partitionByDebt(
-            User::where('role', 'user')->where('status', '!=', 'suspended')->orderBy('name')->get()
-        );
+        $users = User::selectableForTransactions()->orderBy('name')->get();
+        [, $blockedUsers] = $this->loanEnforcement->partitionByDebt($users);
         $sourceAccounts = Category::cashAccounts()->get();
 
-        return view('admin.pages.credit.add_credit', compact('users', 'sourceAccounts'));
+        return view('admin.pages.credit.add_credit', compact('users', 'blockedUsers', 'sourceAccounts'));
     }
 
     public function StoreCredit(Request $request)
     {
         $request->validate([
-            'user_id' => 'required|exists:users,id',
+            'user_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'user')->where('status', 'active'))],
             'source_account_id' => 'required|exists:categories,id',
             'date' => 'required|date',
             'amount' => 'required|numeric|min:0.01',
@@ -99,10 +99,11 @@ class CreditController extends Controller
     public function EditCredit($id)
     {
         $credit = Credit::findOrFail($id);
-        $users = User::where('role', 'user')->get();
+        $users = User::selectableForTransactions()->get();
+        $currentUser = User::find($credit->user_id);
         $sourceAccounts = Category::cashAccounts()->get();
 
-        return view('admin.pages.credit.edit_credit', compact('credit', 'users', 'sourceAccounts'));
+        return view('admin.pages.credit.edit_credit', compact('credit', 'users', 'sourceAccounts', 'currentUser'));
     }
 
     public function UpdateCredit(Request $request)
@@ -119,6 +120,10 @@ class CreditController extends Controller
         try {
             DB::transaction(function () use ($request) {
                 $credit = Credit::findOrFail($request->id);
+                $targetUser = User::findOrFail($request->user_id);
+                if ($targetUser->status !== 'active' && (int) $targetUser->id !== (int) $credit->user_id) {
+                    abort(422, 'Only active users can be selected for a new transaction.');
+                }
                 $oldAmount = (float) $credit->amount;
                 $oldSourceAccountId = $credit->source_account_id;
                 $paidPortion = $oldAmount - (float) $credit->remaining_amount;

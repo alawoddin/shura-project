@@ -44,8 +44,9 @@
                                     data-lastname="{{ $user->lastname }}"
                                     data-father-name="{{ $user->father_name }}"
                                     data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}"
+                                    @disabled($user->status === 'suspended')
                                     {{ old('user_id') == $user->id ? 'selected' : '' }}>
-                                    {{ $user->name }}
+                                    {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                 </option>
                             @endforeach
                         </select>

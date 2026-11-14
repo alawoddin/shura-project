@@ -23,6 +23,9 @@
 
                     @csrf
                     <input type="hidden" name="id" value="{{ $editData->id }}">
+                            @if ($editData->users && $editData->users->status !== 'active')
+                                <input type="hidden" name="user_id" value="{{ $editData->user_id }}">
+                            @endif
 
                     {{-- Date --}}
                     <div class="col-md-6">
@@ -41,8 +44,9 @@
                                     data-lastname="{{ $user->lastname }}"
                                     data-father-name="{{ $user->father_name }}"
                                     data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}"
+                                    @disabled($user->status === 'suspended')
                                     {{ old('user_id', $editData->user_id) == $user->id ? 'selected' : '' }}>
-                                    {{ $user->name }}
+                                    {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                 </option>
                             @endforeach
                         </select>

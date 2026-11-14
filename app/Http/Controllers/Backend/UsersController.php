@@ -161,6 +161,11 @@ class UsersController extends Controller
             'role' => $request->role,
         ]);
 
+        if ($user->role === 'user' && $user->status === 'suspended') {
+            $user->suspensions()->whereNull('reactivated_at')->latest('suspended_at')->first()
+                ?->update(['reason' => 'manual']);
+        }
+
         if ($request->password) {
             $user->update([
                 'password' => Hash::make($request->password),

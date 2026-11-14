@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\FinancialService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ExpenseController extends Controller
 {
@@ -33,7 +34,7 @@ class ExpenseController extends Controller
     {
         $categories = Category::expenseAccounts()->get();
         $sourceAccounts = Category::cashAccounts()->get();
-        $keyPeople = KeyPerson::with('user')->get();
+        $keyPeople = KeyPerson::with('user')->whereHas('user', fn ($query) => $query->whereIn('status', ['active', 'suspended']))->get();
 
         if ($categories->isEmpty()) {
             $categories = Category::all();
@@ -57,7 +58,7 @@ class ExpenseController extends Controller
         $category = Category::findOrFail($request->category_id);
         $salaryPayment = str_contains(strtolower($category->name), 'salary');
         if ($salaryPayment) {
-            $request->validate(['user_id' => 'required|exists:key_personnel,user_id']);
+            $request->validate(['user_id' => ['required', Rule::exists('key_personnel', 'user_id'), Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'user')->where('status', 'active'))]]);
         }
 
         try {
@@ -95,15 +96,16 @@ class ExpenseController extends Controller
     public function EditExpense(int $id)
     {
         $editdata = Expense::findOrFail($id);
+        $currentUser = User::find($editdata->user_id);
         $categories = Category::expenseAccounts()->get();
         $sourceAccounts = Category::cashAccounts()->get();
-        $keyPeople = KeyPerson::with('user')->get();
+        $keyPeople = KeyPerson::with('user')->whereHas('user', fn ($query) => $query->whereIn('status', ['active', 'suspended']))->get();
 
         if ($categories->isEmpty()) {
             $categories = Category::all();
         }
 
-        return view('admin.pages.expense.edit_expense', compact('editdata', 'categories', 'sourceAccounts', 'keyPeople'));
+        return view('admin.pages.expense.edit_expense', compact('editdata', 'categories', 'sourceAccounts', 'keyPeople', 'currentUser'));
     }
 
     public function UpdateExpense(Request $request)
@@ -122,7 +124,12 @@ class ExpenseController extends Controller
         $category = Category::findOrFail($request->category_id);
         $salaryPayment = str_contains(strtolower($category->name), 'salary');
         if ($salaryPayment) {
-            $request->validate(['user_id' => 'required|exists:key_personnel,user_id']);
+            $request->validate(['user_id' => ['required', Rule::exists('key_personnel', 'user_id'), 'exists:users,id']]);
+            $existingExpense = Expense::findOrFail($request->id);
+            $salaryUser = User::findOrFail($request->user_id);
+            if ($salaryUser->status !== 'active' && (int) $salaryUser->id !== (int) $existingExpense->user_id) {
+                abort(422, 'Only active users can be selected for a new salary payment.');
+            }
         }
 
         try {

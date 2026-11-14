@@ -33,7 +33,7 @@
                                     <option value="">Select Key Person</option>
                                     @foreach ($keyPeople as $keyPerson)
                                         @if ($keyPerson->user)
-                                            <option value="{{ $keyPerson->user->id }}">{{ $keyPerson->user->name }}</option>
+                                            <option value="{{ $keyPerson->user->id }}" @disabled($keyPerson->user->status === 'suspended')>{{ $keyPerson->user->name }}{{ $keyPerson->user->status === 'suspended' ? ' (Suspended)' : '' }}</option>
                                         @endif
                                     @endforeach
                                 </select>

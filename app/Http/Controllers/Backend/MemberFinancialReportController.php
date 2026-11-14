@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\FinancialService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class MemberFinancialReportController extends Controller
 {
@@ -28,7 +29,7 @@ class MemberFinancialReportController extends Controller
 
     public function AddFinancialReport()
     {
-        $users = User::all();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
 
         return view(
             'admin.pages.member_financial_report.add_report',
@@ -39,7 +40,7 @@ class MemberFinancialReportController extends Controller
     public function StoreFinancialReport(Request $request)
     {
         $request->validate([
-            'member_id' => 'required|exists:users,id',
+            'member_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'user')->where('status', 'active'))],
             'date' => 'required|date',
             'debit' => 'nullable|numeric|min:0',
             'credit' => 'nullable|numeric|min:0',
@@ -80,11 +81,12 @@ class MemberFinancialReportController extends Controller
     public function EditFinancialReport($id)
     {
         $editdata = MemberFinancialReport::findOrFail($id);
-        $users = User::all();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
+        $currentUser = User::find($editdata->member_id);
 
         return view(
             'admin.pages.member_financial_report.edit_report',
-            compact('editdata', 'users')
+            compact('editdata', 'users', 'currentUser')
         );
     }
 
@@ -102,6 +104,10 @@ class MemberFinancialReportController extends Controller
         try {
             DB::transaction(function () use ($request, $report_id) {
                 $report = MemberFinancialReport::findOrFail($report_id);
+                $targetUser = User::findOrFail($request->member_id);
+                if ($targetUser->status !== 'active' && (int) $targetUser->id !== (int) $report->member_id) {
+                    abort(422, 'Only active users can be selected for a new transaction.');
+                }
                 $previousCredit = (float) $report->credit;
                 $oldMemberId = (int) $report->member_id;
 

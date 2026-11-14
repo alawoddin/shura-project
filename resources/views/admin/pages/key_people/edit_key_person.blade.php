@@ -11,6 +11,9 @@
                 <form id="myForm" action="{{ route('update.key.person') }}" method="POST" class="row g-3">
                     @csrf
                     <input type="hidden" name="id" value="{{ $keyPerson->id }}">
+                            @if ($currentUser && $currentUser->status !== 'active')
+                                <input type="hidden" name="user_id" value="{{ $currentUser->id }}">
+                            @endif
 
                     <div class="col-md-6">
                         <label class="form-label">انتخاب کاربر</label>
@@ -18,6 +21,7 @@
                             <option value="">انتخاب کاربر</option>
                             @foreach ($users as $user)
                                 <option value="{{ $user->id }}"
+                                    @disabled($user->status === 'suspended')
                                     {{ old('user_id', $keyPerson->user_id) == $user->id ? 'selected' : '' }}>
                                     {{ $user->name }} @if($user->phone) — {{ $user->phone }} @endif
                                 </option>

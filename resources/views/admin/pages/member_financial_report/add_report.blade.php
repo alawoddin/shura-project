@@ -28,8 +28,8 @@
                                 <option value="">انتخاب عضو</option>
 
                                 @foreach ($users as $user)
-                                    <option value="{{ $user->id }}">
-                                        {{ $user->name }}
+                                    <option value="{{ $user->id }}" @disabled($user->status === 'suspended')>
+                                        {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }}
                                     </option>
                                 @endforeach
                             </select>

@@ -19,7 +19,7 @@ class KeyPersonController extends Controller
 
     public function create()
     {
-        $users = User::where('role', 'user')->orderBy('name')->get();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
 
         return view('admin.pages.key_people.add_key_person', compact('users'));
     }
@@ -29,7 +29,7 @@ class KeyPersonController extends Controller
         $request->validate([
             'user_id' => [
                 'required',
-                'exists:users,id',
+                Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'user')->where('status', 'active')),
                 Rule::unique('key_personnel', 'user_id'),
             ],
             'position' => 'required|string|max:255',
@@ -51,9 +51,10 @@ class KeyPersonController extends Controller
     public function edit($id)
     {
         $keyPerson = KeyPerson::findOrFail($id);
-        $users = User::where('role', 'user')->orderBy('name')->get();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
+        $currentUser = User::find($keyPerson->user_id);
 
-        return view('admin.pages.key_people.edit_key_person', compact('keyPerson', 'users'));
+        return view('admin.pages.key_people.edit_key_person', compact('keyPerson', 'users', 'currentUser'));
     }
 
     public function update(Request $request)
@@ -69,7 +70,13 @@ class KeyPersonController extends Controller
             'note' => 'nullable|string',
         ]);
 
-        KeyPerson::findOrFail($request->id)->update([
+        $keyPerson = KeyPerson::findOrFail($request->id);
+        $selectedUser = User::findOrFail($request->user_id);
+        if ($selectedUser->status !== 'active' && (int) $selectedUser->id !== (int) $keyPerson->user_id) {
+            abort(422, 'Only active users can be selected.');
+        }
+
+        $keyPerson->update([
             'user_id' => $request->user_id,
             'position' => $request->position,
             'note' => $request->note,

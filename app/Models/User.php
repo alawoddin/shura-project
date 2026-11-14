@@ -12,6 +12,7 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 class User extends Authenticatable
 {
+    public ?string $suspensionReason = null;
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable , HasRoles;
 
@@ -21,6 +22,36 @@ class User extends Authenticatable
      * @var list<string>
      */
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::created(function (User $user) {
+            if ($user->role === 'user' && $user->status === 'suspended') {
+                $user->suspensions()->create([
+                    'suspended_at' => now(),
+                    'reason' => $user->suspensionReason ?? 'manual',
+                ]);
+            }
+        });
+
+        static::updated(function (User $user) {
+            if ($user->role !== 'user' || ! $user->wasChanged('status')) {
+                return;
+            }
+
+            if ($user->status === 'suspended') {
+                if (! $user->suspensions()->whereNull('reactivated_at')->exists()) {
+                    $user->suspensions()->create([
+                        'suspended_at' => now(),
+                        'reason' => $user->suspensionReason ?? 'manual',
+                    ]);
+                }
+            } elseif ($user->getOriginal('status') === 'suspended') {
+                $user->suspensions()->whereNull('reactivated_at')->latest('suspended_at')->first()
+                    ?->update(['reactivated_at' => now()]);
+            }
+        });
+    }
 
     use LogsActivity;
 
@@ -77,6 +108,21 @@ class User extends Authenticatable
     public function keyPerson()
     {
         return $this->hasOne(KeyPerson::class);
+    }
+
+    public function suspensions()
+    {
+        return $this->hasMany(UserSuspension::class);
+    }
+
+    public function scopeSelectableForTransactions($query)
+    {
+        return $query->where('role', 'user')->whereIn('status', ['active', 'suspended']);
+    }
+
+    public function scopeActiveForTransactions($query)
+    {
+        return $query->where('role', 'user')->where('status', 'active');
     }
 
     public function linkedFamilyMember()

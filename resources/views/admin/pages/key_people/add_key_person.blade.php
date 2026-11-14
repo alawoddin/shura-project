@@ -20,8 +20,8 @@
                         <select name="user_id" class="form-control">
                             <option value="">انتخاب کاربر</option>
                             @foreach ($users as $user)
-                                <option value="{{ $user->id }}" {{ old('user_id') == $user->id ? 'selected' : '' }}>
-                                    {{ $user->name }} @if($user->phone) — {{ $user->phone }} @endif
+                                <option value="{{ $user->id }}" @disabled($user->status === 'suspended') {{ old('user_id') == $user->id ? 'selected' : '' }}>
+                                    {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : '' }} @if($user->phone) — {{ $user->phone }} @endif
                                 </option>
                             @endforeach
                         </select>

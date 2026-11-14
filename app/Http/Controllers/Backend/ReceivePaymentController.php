@@ -14,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 
 /**
  * دریافت فیس و قرض
@@ -37,7 +38,7 @@ class ReceivePaymentController extends Controller
 
     public function AddReceivePayment()
     {
-        $users = User::where('role', 'user')->orderBy('name')->get();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
         $categories = Category::feeAndLoanTypes()->orderBy('name')->get();
 
         return view('admin.pages.receive.add_receive_payment', compact('users', 'categories'));
@@ -82,7 +83,7 @@ class ReceivePaymentController extends Controller
     public function StoreReceivePayment(Request $request)
     {
         $validated = $request->validate([
-            'user_id' => 'required|exists:users,id',
+            'user_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'user')->where('status', 'active'))],
             'category_id' => [
                 'required',
                 function ($attribute, $value, $fail) {
@@ -266,7 +267,7 @@ class ReceivePaymentController extends Controller
             ]);
         }
 
-        $users = User::where('role', 'user')->orderBy('name')->get();
+        $users = User::selectableForTransactions()->orderBy('name')->get();
         $categories = Category::where('is_monthly_fee', true)
             ->orWhere('id', $editData->category_id)
             ->orderBy('name')
@@ -298,6 +299,10 @@ class ReceivePaymentController extends Controller
 
         $category = Category::findOrFail($validated['category_id']);
         $payment = ReceivePayment::findOrFail($validated['id']);
+        $selectedUser = User::findOrFail($validated['user_id']);
+        if ($selectedUser->status !== 'active' && (int) $selectedUser->id !== (int) $payment->user_id) {
+            throw ValidationException::withMessages(['user_id' => 'Only active users can be selected for a new transaction.']);
+        }
 
         if ($payment->isLoanRepayment()) {
             return redirect()->route('all.receive.payment')->with([

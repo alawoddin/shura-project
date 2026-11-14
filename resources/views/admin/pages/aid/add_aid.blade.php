@@ -52,8 +52,8 @@
                                 <select name="user_id" class="form-control">
                                     <option value="">انتخاب کاربر</option>
                                     @foreach ($users as $user)
-                                        <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}" @selected(old('user_id') == $user->id)>
-                                            {{ $user->name }}
+                                        <option value="{{ $user->id }}" data-lastname="{{ $user->lastname }}" data-father-name="{{ $user->father_name }}" data-photo="{{ $user->photo ? asset('upload/user_images/' . $user->photo) : '' }}" @disabled($user->status === 'suspended' || $blockedUsers->contains('id', $user->id)) @selected(old('user_id') == $user->id)>
+                                            {{ $user->name }}{{ $user->status === 'suspended' ? ' (Suspended)' : ($blockedUsers->contains('id', $user->id) ? ' (Blocked)' : '') }}
                                         </option>
                                     @endforeach
                                 </select>

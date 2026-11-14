@@ -18,6 +18,9 @@
                             @csrf
 
                             <input type="hidden" name="id" value="{{ $editdata->id }}">
+                            @if ($currentUser && $currentUser->status !== 'active')
+                                <input type="hidden" name="user_id" value="{{ $currentUser->id }}">
+                            @endif
 
                             <div class="col-md-6">
                                 <label>بخش مصرف</label>
@@ -38,7 +41,7 @@
                                     <option value="">Select Key Person</option>
                                     @foreach ($keyPeople as $keyPerson)
                                         @if ($keyPerson->user)
-                                            <option value="{{ $keyPerson->user->id }}" {{ $editdata->user_id == $keyPerson->user->id ? 'selected' : '' }}>{{ $keyPerson->user->name }}</option>
+                                            <option value="{{ $keyPerson->user->id }}" @disabled($keyPerson->user->status === 'suspended') {{ $editdata->user_id == $keyPerson->user->id ? 'selected' : '' }}>{{ $keyPerson->user->name }}{{ $keyPerson->user->status === 'suspended' ? ' (Suspended)' : '' }}</option>
                                         @endif
                                     @endforeach
                                 </select>

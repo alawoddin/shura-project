@@ -132,6 +132,7 @@
                     <div class="col-md-4 mb-3">
                         <label>وضعیت</label>
                         <select name="status" class="form-control">
+                            <option value="suspended" {{ $users->status == 'suspended' ? 'selected' : '' }}>Suspended</option>
                             <option value="active" {{ $users->status == 'active' ? 'selected' : '' }}>فعال</option>
                             <option value="inactive" {{ $users->status == 'inactive' ? 'selected' : '' }}>غیرفعال</option>
                             <option value="pending" {{ $users->status == 'pending' ? 'selected' : '' }}>تعلیق</option>
